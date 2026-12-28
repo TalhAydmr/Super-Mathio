@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Super Mathio</title>
+<script src="https://cjrtnc.leaningtech.com/5.1/loader.js"></script>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; padding: 20px 16px 32px; background: #c8e6fa; color: #26264a; font: 16px/1.5 Arial, sans-serif }
+main { max-width: 1240px; margin: auto; display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; align-items: flex-start }
+header { text-align: center; margin-bottom: 16px }
+h1 { margin: 0; color: #d9500f; font-size: 40px; line-height: 1.1 }
+h2 { margin: 0 0 8px; font-size: 20px }
+p { margin: 4px 0 }
+#game { width: 830px; height: 580px; background: #2d2d4b }
+aside { width: 330px; background: #fff; border-radius: 10px; padding: 18px }
+section + section { margin-top: 20px }
+table { width: 100%; border-collapse: collapse; margin-top: 8px }
+th, td { padding: 7px 4px; text-align: center; border-bottom: 1px solid #dde6ee }
+th:first-child { text-align: left }
+td { color: #b97a00; letter-spacing: 1px; white-space: nowrap }
+.small { font-size: 14px }
+footer { text-align: center; margin-top: 20px; font-size: 14px }
+a { color: #a53c08 }
+</style>
+</head>
+<body>
+<header>
+  <h1>Super Mathio</h1>
+  <p>A math adventure with Pip the fox</p>
+</header>
+<main>
+  <div id="game"></div>
+  <aside>
+    <section>
+      <h2>How to play</h2>
+      <p>← → move, Space jump, ↓ enter a pipe, Esc world map.</p>
+      <p>Hit the blocks with your head to build the target number.</p>
+      <p class="small">The first start can take a minute. Click the game if the keys do not work.</p>
+    </section>
+    <section>
+      <h2>Saved data</h2>
+      <p class="small" id="info">No result saved yet. Finish a level to save your stars.</p>
+      <table>
+        <thead><tr><th>World</th><th>Level 1</th><th>Level 2</th><th>Level 3</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="small">Best stars for each level, read from this browser's database (IndexedDB).</p>
+    </section>
+  </aside>
+</main>
+<footer>Visual Programming project, Java Swing. <a href="https://cheerpj.com">Built with CheerpJ</a></footer>
+
+<script type="module">
+// Shows the nine star values; numbers = [[3,1,0],[0,0,3],[0,0,0]]
+function showStars(numbers) {
+  const worlds = ["Meadow", "Desert", "Castle"];
+  const rows = document.getElementById("rows");
+  rows.replaceChildren();
+  worlds.forEach((world, w) => {
+    const row = rows.insertRow();
+    const head = document.createElement("th");
+    head.textContent = world;
+    row.append(head);
+    for (let level = 0; level < 3; level++) {
+      const stars = Math.max(0, Math.min(3, numbers[w]?.[level] || 0));
+      row.insertCell().textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+    }
+  });
+}
+
+// ProgressManager.java writes progress.txt; CheerpJ keeps it in IndexedDB
+async function readProgress() {
+  try {
+    const blob = await cjFileBlob("/files/progress.txt");
+    const text = await blob.text();
+    if (text.trim() === "") return;
+    showStars(text.trim().split(/\r?\n/).map(line => line.trim().split(" ").map(Number)));
+    document.getElementById("info").textContent = "Your results are saved.";
+  } catch (e) {
+    // the file does not exist before the first finished level
+  }
+}
+
+// Arrow keys and Space must move Pip, not scroll the page
+window.addEventListener("keydown", e => {
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+});
+
+showStars([]);
+await cheerpjInit({ version: 11, status: "splash" });
+cheerpjCreateDisplay(830, 580, document.getElementById("game"));
+readProgress();
+setInterval(readProgress, 3000);
+// "/app" is the root of the web site, so the folder of this page is added (GitHub Pages: /Super-Mathio/)
+const folder = new URL(".", location.href).pathname;
+await cheerpjRunJar("/app" + folder + "SuperMathio.jar");
+</script>
+</body>
+</html>
