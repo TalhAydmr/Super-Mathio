@@ -7,19 +7,21 @@
 <script src="https://cjrtnc.leaningtech.com/5.1/loader.js"></script>
 <style>
 * { box-sizing: border-box }
-body { margin: 0; padding: 20px 16px 32px; background: #c8e6fa; color: #26264a; font: 16px/1.5 Arial, sans-serif }
+body { margin: 0; padding: 12px 16px 24px; background: #c8e6fa; color: #26264a; font: 16px/1.5 Arial, sans-serif }
 main { max-width: 1240px; margin: auto; display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; align-items: flex-start }
-header { text-align: center; margin-bottom: 16px }
+header { text-align: center; margin-bottom: 12px }
 h1 { margin: 0; color: #d9500f; font-size: 40px; line-height: 1.1 }
 h2 { margin: 0 0 8px; font-size: 20px }
 p { margin: 4px 0 }
 #game { width: 830px; height: 580px; background: #2d2d4b }
 aside { width: 330px; background: #fff; border-radius: 10px; padding: 18px }
-section + section { margin-top: 20px }
+section + section { margin-top: 18px }
+#help { width: 830px; margin-top: 16px }
 table { width: 100%; border-collapse: collapse; margin-top: 8px }
-th, td { padding: 7px 4px; text-align: center; border-bottom: 1px solid #dde6ee }
-th:first-child { text-align: left }
-td { color: #b97a00; letter-spacing: 1px; white-space: nowrap }
+th, td { padding: 3px 4px; text-align: center; border-bottom: 1px solid #dde6ee }
+th:first-child, td:first-child { text-align: left }
+td { white-space: nowrap }
+#best td:nth-child(2) { color: #b97a00; letter-spacing: 1px }
 .small { font-size: 14px }
 footer { text-align: center; margin-top: 20px; font-size: 14px }
 a { color: #a53c08 }
@@ -31,69 +33,123 @@ a { color: #a53c08 }
   <p>A math adventure with Pip the fox</p>
 </header>
 <main>
-  <div id="game"></div>
-  <aside>
-    <section>
+  <div id="left">
+    <div id="game"></div>
+    <section id="help">
       <h2>How to play</h2>
       <p>← → move, Space jump, ↓ enter a pipe, Esc world map.</p>
       <p>Hit the blocks with your head to build the target number.</p>
       <p class="small">The first start can take a minute. Click the game if the keys do not work.</p>
     </section>
+  </div>
+  <aside>
     <section>
-      <h2>Saved data</h2>
-      <p class="small" id="info">No result saved yet. Finish a level to save your stars.</p>
+      <h2>Your best results</h2>
+      <p class="small" id="info">No result saved yet. Finish a level to save your time and score.</p>
       <table>
-        <thead><tr><th>World</th><th>Level 1</th><th>Level 2</th><th>Level 3</th></tr></thead>
-        <tbody id="rows"></tbody>
+        <thead><tr><th>Level</th><th>Stars</th><th>Time</th><th>Score</th></tr></thead>
+        <tbody id="best"></tbody>
       </table>
-      <p class="small">Best stars for each level, read from this browser's database (IndexedDB).</p>
+    </section>
+    <section>
+      <h2>Top 5 scores</h2>
+      <table>
+        <thead><tr><th>Level</th><th>Time</th><th>Score</th></tr></thead>
+        <tbody id="top"></tbody>
+      </table>
+      <p class="small">Read from the database of this browser: IndexedDB, SuperMathioDB, results.</p>
     </section>
   </aside>
 </main>
 <footer>Visual Programming project, Java Swing. <a href="https://cheerpj.com">Built with CheerpJ</a></footer>
 
 <script type="module">
-// Shows the nine star values; numbers = [[3,1,0],[0,0,3],[0,0,0]]
-function showStars(numbers) {
-  const worlds = ["Meadow", "Desert", "Castle"];
-  const rows = document.getElementById("rows");
-  rows.replaceChildren();
-  worlds.forEach((world, w) => {
-    const row = rows.insertRow();
-    const head = document.createElement("th");
-    head.textContent = world;
-    row.append(head);
-    for (let level = 0; level < 3; level++) {
-      const stars = Math.max(0, Math.min(3, numbers[w]?.[level] || 0));
-      row.insertCell().textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
-    }
+const LEVELS = ["Meadow", "Desert", "Castle"].flatMap(world => [1, 2, 3].map(n => world + " " + n));
+const timeText = seconds => Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+const starText = stars => "★".repeat(stars) + "☆".repeat(3 - stars);
+
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("SuperMathioDB", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("results", { keyPath: "id" });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
   });
 }
 
-// ProgressManager.java writes progress.txt; CheerpJ keeps it in IndexedDB
-async function readProgress() {
+function saveResults(database, results) {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction("results", "readwrite");
+    results.forEach(result => transaction.objectStore("results").put(result));
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error);
+  });
+}
+
+function loadResults(database) {
+  return new Promise((resolve, reject) => {
+    const request = database.transaction("results").objectStore("results").getAll();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function readLines(name) {
   try {
-    const blob = await cjFileBlob("/files/progress.txt");
-    const text = await blob.text();
-    if (text.trim() === "") return;
-    showStars(text.trim().split(/\r?\n/).map(line => line.trim().split(" ").map(Number)));
-    document.getElementById("info").textContent = "Your results are saved.";
+    const text = await (await cjFileBlob("/files/" + name)).text();
+    return text.trim() === "" ? [] : text.trim().split(/\r?\n/);
   } catch (e) {
-    // the file does not exist before the first finished level
+    return [];
   }
 }
 
-// Arrow keys and Space must move Pip, not scroll the page
+function toResult(line, index) {
+  const [level, seconds, score, stars] = line.split(";");
+  return { id: index + 1, level, seconds: Number(seconds), score: Number(score), stars: Number(stars) };
+}
+
+function fillTable(id, rows) {
+  const body = document.getElementById(id);
+  body.replaceChildren();
+  for (const cells of rows) {
+    const row = body.insertRow();
+    for (const cell of cells) row.insertCell().textContent = cell;
+  }
+}
+
+function showResults(results, savedStars) {
+  fillTable("best", LEVELS.map((level, i) => {
+    const mine = results.filter(result => result.level === level);
+    const stars = Math.max(savedStars[i] || 0, ...mine.map(result => result.stars));
+    if (mine.length === 0) return [level, starText(stars), "-", "-"];
+    return [level, starText(stars), timeText(Math.min(...mine.map(result => result.seconds))),
+      Math.max(...mine.map(result => result.score))];
+  }));
+  const top = [...results].sort((a, b) => b.score - a.score).slice(0, 5);
+  fillTable("top", top.map(result => [result.level, timeText(result.seconds), result.score]));
+  if (results.length > 0) {
+    document.getElementById("info").textContent = "Finished levels in the database: " + results.length;
+  }
+}
+
+async function update() {
+  const lines = await readLines("results.txt");
+  const results = lines.map(toResult).filter(r => LEVELS.includes(r.level) && r.score >= 0 && r.seconds >= 0 && r.stars >= 1 && r.stars <= 3);
+  await saveResults(database, results);
+  const stars = (await readLines("progress.txt")).join(" ").split(" ").map(Number);
+  showResults(await loadResults(database), stars);
+}
+
 window.addEventListener("keydown", e => {
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
 });
 
-showStars([]);
+const database = await openDatabase();
+showResults(await loadResults(database), []);
 await cheerpjInit({ version: 11, status: "splash" });
 cheerpjCreateDisplay(830, 580, document.getElementById("game"));
-readProgress();
-setInterval(readProgress, 3000);
-// "/app" is the root of the web site, so the folder of this page is added (GitHub Pages: /Super-Mathio/)
+update();
+setInterval(update, 3000);
 const folder = new URL(".", location.href).pathname;
 await cheerpjRunJar("/app" + folder + "SuperMathio.jar");
 </script>
